@@ -41,12 +41,14 @@ def build_index(root):
     return exists, slugs
 
 
-def normalise(url):
+def normalise(url, strip_suffix=True):
     path = unquote(urlsplit(url.strip()).path or "/")
     if not path.startswith("/"):
         path = "/" + path
     if not path.endswith("/"):
         path += "/"
+    if not strip_suffix:
+        return path
     # WordPress feed and comment-page suffixes point at the same post.
     while True:
         trimmed = re.sub(r"/(feed|comment-page-\d+)/$", "/", path, flags=re.I)
@@ -65,7 +67,9 @@ def resolve(path, exists, slugs):
         return "/search/?q=" + quote(term)
     stripped = path[len("/wp"):] if lower.startswith("/wp/") else path
     if stripped.lower() in exists:
-        return stripped if stripped.lower() != path.lower() else None
+        # Same path and lowercase already: the page is served, nothing to do.
+        # Otherwise point at the lowercase page (GitHub Pages is case-sensitive).
+        return stripped.lower() if stripped != stripped.lower() or stripped != path else None
     parts = [p for p in stripped.strip("/").split("/") if p]
     # Old tag slugs turned dots into hyphens: android-2-3 is the tag android-2.3.
     if len(parts) == 2 and parts[0].lower() == "tag":
@@ -104,21 +108,28 @@ def main(root, url_file):
     written, unresolved = 0, []
     seen = set()
     for url in urls:
-        src = normalise(url)
-        if src in seen:
-            continue
-        seen.add(src)
-        if src.lower() in exists:
-            continue  # already served by the site
-        target = resolve(src, exists, slugs)
-        if target is None:
-            unresolved.append(src)
-            continue
-        dest = os.path.join(root, *[p for p in src.strip("/").split("/") if p], "index.html")
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8") as f:
-            f.write(PAGE.format(target=html.escape(target, quote=True)))
-        written += 1
+        # Redirect both the exact requested path (with any feed or comment-page
+        # suffix) and the path with the suffix removed.
+        target = None
+        sources = []
+        for src in (normalise(url, strip_suffix=False), normalise(url)):
+            if src not in sources:
+                sources.append(src)
+        target = resolve(sources[-1], exists, slugs)
+        for src in sources:
+            if src in seen:
+                continue
+            seen.add(src)
+            dest = os.path.join(root, *[p for p in src.strip("/").split("/") if p], "index.html")
+            if os.path.isfile(dest):
+                continue  # the page exists exactly as requested
+            if target is None:
+                unresolved.append(src)
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8") as f:
+                f.write(PAGE.format(target=html.escape(target, quote=True)))
+            written += 1
 
     print(f"legacy redirects written: {written}")
     if unresolved:
