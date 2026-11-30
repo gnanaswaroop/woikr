@@ -33,6 +33,14 @@ enableRobotsTXT = true
   name = "About"
   url = "/about/"
   weight = 2
+[[menus.main]]
+  name = "Search"
+  url = "/search/"
+  weight = 3
+
+# Home also emits index.json: the search page reads it to find every post.
+[outputs]
+  home = ["HTML", "RSS", "JSON"]
 
 # WordPress-compatible taxonomy URLs (old site used /category/<slug>/ and /tag/<slug>/)
 [permalinks]

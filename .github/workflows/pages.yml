@@ -40,6 +40,8 @@ jobs:
         env:
           HUGO_PARAMS_GAMEASUREMENTID: ${{ vars.GA_MEASUREMENT_ID }}
         run: hugo --minify --destination ../_site
+      - name: Write redirects for old woikr.com URLs
+        run: python tools/legacy_redirects.py _site
       - name: Performance budget check
         run: python tools/check_budgets.py _site
       - uses: actions/configure-pages@v5
