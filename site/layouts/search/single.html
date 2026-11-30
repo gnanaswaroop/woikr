@@ -1,0 +1,89 @@
+{{ define "main" }}
+<article class="page search-page">
+  <h1>{{ .Title }}</h1>
+  <p class="intro">Search every post by title, category or tag. Leave the box empty to browse all posts, newest first.</p>
+  <form class="search-form" role="search" action="{{ "/search/" | relURL }}" method="get" id="search-form">
+    <label for="search-q" class="visually-hidden">Search posts</label>
+    <input type="search" id="search-q" name="q" placeholder="Search posts, categories or tags" autocomplete="off">
+    <button type="submit">Search</button>
+  </form>
+  <p class="meta" id="search-status" aria-live="polite">Loading posts…</p>
+  <ol class="search-results" id="search-results"></ol>
+  <p class="search-more"><button type="button" id="search-more" hidden>Show more</button></p>
+  <noscript><p class="note">Search needs JavaScript. You can still browse posts from the <a href="{{ "/archives/" | relURL }}">archives</a>.</p></noscript>
+</article>
+<script>
+(function () {
+  var PAGE = 50;
+  var indexUrl = {{ "/index.json" | relURL }};
+  var form = document.getElementById('search-form');
+  var input = document.getElementById('search-q');
+  var status = document.getElementById('search-status');
+  var list = document.getElementById('search-results');
+  var moreBtn = document.getElementById('search-more');
+  var posts = [], matches = [], shown = 0;
+
+  function haystack(p) {
+    return (p.t + ' ' + (p.c || []).join(' ') + ' ' + (p.g || []).join(' ')).toLowerCase();
+  }
+
+  function render(reset) {
+    if (reset) { list.textContent = ''; shown = 0; }
+    var end = Math.min(shown + PAGE, matches.length);
+    for (var i = shown; i < end; i++) {
+      var p = matches[i];
+      var li = document.createElement('li');
+      li.className = 'search-result';
+      var a = document.createElement('a');
+      a.href = p.u;
+      a.textContent = p.t;
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = p.d + (p.c && p.c.length ? ' · ' + p.c.join(', ') : '');
+      li.appendChild(a);
+      li.appendChild(document.createElement('br'));
+      li.appendChild(meta);
+      list.appendChild(li);
+    }
+    shown = end;
+    moreBtn.hidden = shown >= matches.length;
+  }
+
+  function run() {
+    var terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    matches = posts.filter(function (p) {
+      var h = p.h;
+      for (var i = 0; i < terms.length; i++) { if (h.indexOf(terms[i]) === -1) return false; }
+      return true;
+    });
+    var label = terms.length ? matches.length + ' post' + (matches.length === 1 ? '' : 's') + ' found' : posts.length + ' posts';
+    status.textContent = label;
+    render(true);
+    try {
+      var url = new URL(window.location.href);
+      if (input.value.trim()) url.searchParams.set('q', input.value.trim()); else url.searchParams.delete('q');
+      history.replaceState(null, '', url.pathname + url.search);
+    } catch (e) { /* URL update is optional */ }
+  }
+
+  form.addEventListener('submit', function (e) { e.preventDefault(); run(); });
+  input.addEventListener('input', run);
+  moreBtn.addEventListener('click', function () { render(false); });
+
+  fetch(indexUrl).then(function (r) {
+    if (!r.ok) throw new Error('index ' + r.status);
+    return r.json();
+  }).then(function (data) {
+    posts = data.map(function (p) { p.h = haystack(p); return p; })
+      .sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+    try {
+      var q = new URL(window.location.href).searchParams.get('q');
+      if (q) input.value = q;
+    } catch (e) { /* ignore */ }
+    run();
+  }).catch(function () {
+    status.textContent = 'Search is unavailable right now. Try the archives instead.';
+  });
+})();
+</script>
+{{ end }}

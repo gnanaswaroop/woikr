@@ -83,3 +83,12 @@ ol { padding-left:0; }
 .consent-actions button { font:inherit; padding:6px 14px; border-radius:6px; cursor:pointer; border:1px solid #f3efe8; background:transparent; color:#f3efe8; }
 .consent-actions .consent-accept { background:#e8a36b; border-color:#e8a36b; color:#2b2622; font-weight:600; }
 .analytics-settings { margin-top:6px; font-size:.85rem; }
+.visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.search-form { display:flex; gap:8px; margin:0 0 16px; }
+.search-form input { flex:1; min-width:0; font:inherit; padding:8px 12px; border:1px solid var(--line); border-radius:6px; }
+.search-form button, .search-more button { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+.search-results { padding:0; margin:12px 0; list-style:none; }
+.search-result { border-bottom:1px solid var(--line); padding:10px 0; }
+.search-result a { color:var(--ink); font-weight:600; text-decoration:none; }
+.search-result a:hover { color:var(--accent); }
+.search-more { text-align:center; }
