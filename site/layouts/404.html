@@ -1,8 +1,82 @@
 {{ define "main" }}
 <article class="page not-found">
-  <h1>Page not found</h1>
-  <p>That page doesn't exist, but you can still play a quick game while you're here.</p>
-  {{ partial "game.html" . }}
+  <h1 id="nf-heading">Looking for something?</h1>
+  <p id="nf-intro" class="intro">We turned the address you followed into search keywords. Here is what we found.</p>
+  <ol class="search-results" id="nf-results"></ol>
+  <p class="search-more"><a href="{{ "/search/" | relURL }}" id="nf-search-link">Search all posts</a></p>
+  <div id="nf-game" hidden>
+    <p>That page doesn't exist, but you can still play a quick game while you're here.</p>
+    {{ partial "game.html" . }}
+  </div>
   <p><a href="{{ "/" | relURL }}">Back to the home page</a></p>
 </article>
+<script>
+(function () {
+  var MAX = 10;
+  var STOP = {};
+  ('the and for with from into you your are this that what how of to in on is a an by at it its wp tag tags category categories search html htm php page pages feed comment comments archives index')
+    .split(' ').forEach(function (w) { STOP[w] = true; });
+
+  function keywords(path) {
+    var raw;
+    try { raw = decodeURIComponent(path); } catch (e) { raw = path; }
+    var seen = {}, out = [];
+    raw.toLowerCase().split(/[\/\-_.?&=+#%\s]+/).forEach(function (t) {
+      if (t.length > 1 && !STOP[t] && !seen[t]) { seen[t] = true; out.push(t); }
+    });
+    return out;
+  }
+
+  function show(results) {
+    var list = document.getElementById('nf-results');
+    if (!results.length) {
+      document.getElementById('nf-heading').textContent = 'Page not found';
+      document.getElementById('nf-intro').textContent = 'That page doesn\'t exist, and nothing on the site matches its address.';
+      document.getElementById('nf-search-link').parentNode.hidden = true;
+      list.hidden = true;
+      document.getElementById('nf-game').hidden = false;
+      return;
+    }
+    results.slice(0, MAX).forEach(function (p) {
+      var li = document.createElement('li');
+      li.className = 'search-result';
+      var a = document.createElement('a');
+      a.href = p.u;
+      a.textContent = p.t;
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = p.d + (p.c && p.c.length ? ' · ' + p.c.join(', ') : '');
+      li.appendChild(a);
+      li.appendChild(document.createElement('br'));
+      li.appendChild(meta);
+      list.appendChild(li);
+    });
+  }
+
+  var terms = keywords(window.location.pathname);
+  if (!terms.length) { show([]); return; }
+  // A post must match at least half the keywords (and one, for a single keyword); results are ranked by matches.
+  var need = Math.max(1, Math.ceil(terms.length * 0.5));
+
+  fetch({{ "/index.json" | relURL }}).then(function (r) {
+    if (!r.ok) throw new Error('index ' + r.status);
+    return r.json();
+  }).then(function (data) {
+    var scored = [];
+    data.forEach(function (p) {
+      var h = (p.t + ' ' + p.u + ' ' + (p.c || []).join(' ') + ' ' + (p.g || []).join(' ')).toLowerCase();
+      var score = 0;
+      terms.forEach(function (t) { if (h.indexOf(t) !== -1) score++; });
+      if (score >= need) scored.push({ p: p, score: score });
+    });
+    scored.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.p.d < b.p.d ? 1 : a.p.d > b.p.d ? -1 : 0;
+    });
+    show(scored.map(function (s) { return s.p; }));
+  }).catch(function () {
+    show([]);
+  });
+})();
+</script>
 {{ end }}
