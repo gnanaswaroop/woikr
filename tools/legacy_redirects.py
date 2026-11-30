@@ -25,10 +25,17 @@ SPECIAL = {
 }
 
 
+def tag_key(slug):
+    """Old WordPress tags and new tags differ only in dots and hyphens:
+    android-2-3, android-2.3 and Android 2.3 all reduce to android23."""
+    return re.sub(r"[^a-z0-9]", "", slug.lower())
+
+
 def build_index(root):
-    """Return (exact paths that exist, slug -> set of post paths)."""
+    """Return (exact paths that exist, slug -> set of post paths, tag key -> set of tag paths)."""
     exists = set()
     slugs = {}
+    tag_keys = {}
     for dp, _, files in os.walk(root):
         if "index.html" not in files:
             continue
@@ -38,7 +45,9 @@ def build_index(root):
         parts = [p for p in rel.strip("/").split("/") if p]
         if len(parts) == 2:
             slugs.setdefault(parts[1].lower(), set()).add(rel)
-    return exists, slugs
+            if parts[0].lower() == "tag":
+                tag_keys.setdefault(tag_key(parts[1]), set()).add(rel)
+    return exists, slugs, tag_keys
 
 
 def normalise(url, strip_suffix=True):
@@ -58,7 +67,7 @@ def normalise(url, strip_suffix=True):
     return path
 
 
-def resolve(path, exists, slugs):
+def resolve(path, exists, slugs, tag_keys):
     lower = path.lower()
     if lower in SPECIAL:
         return SPECIAL[lower]
@@ -71,11 +80,11 @@ def resolve(path, exists, slugs):
         # Otherwise point at the lowercase page (GitHub Pages is case-sensitive).
         return stripped.lower() if stripped != stripped.lower() or stripped != path else None
     parts = [p for p in stripped.strip("/").split("/") if p]
-    # Old tag slugs turned dots into hyphens: android-2-3 is the tag android-2.3.
+    # Old tag slugs differ from the new ones only in dots and hyphens (android-2-3 -> android-2.3).
     if len(parts) == 2 and parts[0].lower() == "tag":
-        dotted = "/tag/" + re.sub(r"(?<=\d)-(?=\d)", ".", parts[1]) + "/"
-        if dotted.lower() in exists:
-            return dotted
+        matches = tag_keys.get(tag_key(parts[1]), set())
+        if len(matches) == 1:
+            return next(iter(matches))
     # Old category URLs were single segments, e.g. /wtf/ -> /category/wtf/.
     if len(parts) == 1:
         category = "/category/" + parts[0] + "/"
@@ -100,10 +109,14 @@ PAGE = """<!doctype html>
 """
 
 
-def main(root, url_file):
-    exists, slugs = build_index(root)
+def main(root, url_file, tags_file=None):
+    exists, slugs, tag_keys = build_index(root)
     with open(url_file, encoding="utf-8") as f:
         urls = [line.strip() for line in f if line.strip() and not line.startswith("#")]
+    if tags_file and os.path.isfile(tags_file):
+        # Every old WordPress tag, so /wp/tag/<slug>/ works for all of them.
+        with open(tags_file, encoding="utf-8") as f:
+            urls += ["/wp/tag/" + s.strip() + "/" for s in f if s.strip()]
 
     written, unresolved = 0, []
     seen = set()
@@ -115,7 +128,7 @@ def main(root, url_file):
         for src in (normalise(url, strip_suffix=False), normalise(url)):
             if src not in sources:
                 sources.append(src)
-        target = resolve(sources[-1], exists, slugs)
+        target = resolve(sources[-1], exists, slugs, tag_keys)
         for src in sources:
             if src in seen:
                 continue
@@ -141,5 +154,7 @@ def main(root, url_file):
 
 if __name__ == "__main__":
     root = sys.argv[1] if len(sys.argv) > 1 else "_site"
-    url_file = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "legacy_urls.txt")
-    sys.exit(main(root, url_file))
+    here = os.path.dirname(__file__)
+    url_file = sys.argv[2] if len(sys.argv) > 2 else os.path.join(here, "legacy_urls.txt")
+    tags_file = sys.argv[3] if len(sys.argv) > 3 else os.path.join(here, "legacy_tags.txt")
+    sys.exit(main(root, url_file, tags_file))
